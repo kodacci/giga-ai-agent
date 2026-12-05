@@ -3,10 +3,12 @@ package pro.ra_tech.giga_ai_agent.domain.impl;
 import io.micrometer.core.annotation.Timed;
 import io.vavr.control.Either;
 import io.vavr.control.Try;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import pro.ra_tech.giga_ai_agent.database.repos.api.DocProcessingTaskRepository;
 import pro.ra_tech.giga_ai_agent.database.repos.api.SourceRepository;
@@ -26,23 +28,29 @@ import pro.ra_tech.giga_ai_agent.integration.api.LlmTextProcessorService;
 import pro.ra_tech.giga_ai_agent.integration.config.hfs.HfsProps;
 import pro.ra_tech.giga_ai_agent.integration.kafka.model.DocumentType;
 
-import java.util.List;
-
 @Service
 @Slf4j
 public class PdfServiceImpl extends BaseDocumentService implements PdfService {
     public PdfServiceImpl(
             LlmTextProcessorService llmService,
-            EmbeddingService gigaEmbeddingService,
+            @Qualifier("activeEmbeddingService") EmbeddingService activeEmbeddingService,
             HfsService hfsService,
             KafkaService kafkaService,
             HfsProps hfsProps,
             DocProcessingTaskRepository taskRepo,
             SourceRepository sourceRepo,
             TagService tagsService,
-            Transactional trx
-    ) {
-        super(llmService, gigaEmbeddingService, hfsService, kafkaService, hfsProps, taskRepo, sourceRepo, tagsService, trx);
+            Transactional trx) {
+        super(
+                llmService,
+                activeEmbeddingService,
+                hfsService,
+                kafkaService,
+                hfsProps,
+                taskRepo,
+                sourceRepo,
+                tagsService,
+                trx);
     }
 
     private AppFailure toFailure(Throwable cause) {
@@ -54,14 +62,9 @@ public class PdfServiceImpl extends BaseDocumentService implements PdfService {
             value = "business.process.call",
             extraTags = {"business.process.service", "pdf-service", "business.process.method", "handle-pdf"},
             histogram = true,
-            percentiles = {0.90, 0.95, 0.99}
-    )
+            percentiles = {0.90, 0.95, 0.99})
     public Either<AppFailure, PdfProcessingInfo> handlePdf(
-            byte[] contents,
-            List<String> tags,
-            String name,
-            String description
-    ) {
+            byte[] contents, List<String> tags, String name, String description) {
         return toText(contents)
                 .peek(text -> log.info("Got text with length {} from pdf", format.format(text.length())))
                 .flatMap(llmService::splitText)
@@ -76,12 +79,8 @@ public class PdfServiceImpl extends BaseDocumentService implements PdfService {
             value = "business.process.call",
             extraTags = {"business.process.service", "pdf-service", "business.process.method", "enqueue-pdf"},
             histogram = true,
-            percentiles = {0.90, 0.95, 0.99}
-    )
-    public Either<AppFailure, EnqueueDocumentInfo> enqueue(
-            byte[] contents,
-            InputDocumentMetadata meta
-    ) {
+            percentiles = {0.90, 0.95, 0.99})
+    public Either<AppFailure, EnqueueDocumentInfo> enqueue(byte[] contents, InputDocumentMetadata meta) {
         return enqueue(contents, meta, DocumentType.PDF);
     }
 

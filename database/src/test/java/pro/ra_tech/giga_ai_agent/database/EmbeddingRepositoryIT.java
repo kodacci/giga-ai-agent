@@ -1,6 +1,13 @@
 package pro.ra_tech.giga_ai_agent.database;
 
+import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static pro.ra_tech.giga_ai_agent.database.Constants.PG_VECTOR_DIMENSIONS;
+
 import com.pgvector.PGvector;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -22,20 +29,11 @@ import pro.ra_tech.giga_ai_agent.database.repos.model.CreateEmbeddingData;
 import pro.ra_tech.giga_ai_agent.database.repos.model.CreateSourceData;
 import pro.ra_tech.giga_ai_agent.database.repos.model.EmbeddingModel;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Random;
-
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
-import static pro.ra_tech.giga_ai_agent.database.Constants.PG_VECTOR_DIMENSIONS;
-
 @Slf4j
 class EmbeddingRepositoryIT implements DatabaseIT {
     @Container
     private static final PostgreSQLContainer pgContainer = new PostgreSQLContainer(
-            DockerImageName.parse(Constants.PG_VECTOR_DOCKER_IMAGE_NAME)
-    )
+                    DockerImageName.parse(Constants.PG_VECTOR_DOCKER_IMAGE_NAME))
             .withDatabaseName("giga_ai_agent")
             .withUsername("test")
             .withPassword("test")
@@ -53,8 +51,10 @@ class EmbeddingRepositoryIT implements DatabaseIT {
 
     @Autowired
     private EmbeddingRepository repo;
+
     @Autowired
     private SourceRepository sourceRepo;
+
     @Autowired
     private JdbcClient jdbc;
 
@@ -62,7 +62,8 @@ class EmbeddingRepositoryIT implements DatabaseIT {
 
     @BeforeAll
     void beforeAll() {
-        sourceRepo.create(new CreateSourceData("test", "test", List.of(), null))
+        sourceRepo
+                .create(new CreateSourceData("test", "test", List.of(), null))
                 .peek(source -> sourceId = source.id())
                 .peekLeft(failure -> log.error("Error creating source", failure.getCause()));
     }
@@ -87,26 +88,44 @@ class EmbeddingRepositoryIT implements DatabaseIT {
     @SneakyThrows
     void shouldUpdateVectorData() {
         val update = generateEmbedding();
-        val result = repo.createEmbedding(new CreateEmbeddingData(sourceId, generateEmbedding(), "text"))
-                .flatMap(data -> repo.updateVector(data.id(), update, EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R).map(res -> data.id()))
+        val result = repo.createEmbedding(new CreateEmbeddingData(
+                        sourceId, generateEmbedding(), "text", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R))
+                .flatMap(data -> repo.updateVector(data.id(), update, EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R)
+                        .map(res -> data.id()))
                 .peekLeft(failure -> log.error("Error updating vector data", failure.getCause()));
 
         assertThat(result.isRight()).isTrue();
         val id = result.get();
         val embedding = findEmbedding(id);
         assertThat(embedding.get("model")).isEqualTo(EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R.toString());
-        val str = Optional.ofNullable(embedding.get("vector_data")).map(Object::toString).orElse("");
+        val str = Optional.ofNullable(embedding.get("vector_data"))
+                .map(Object::toString)
+                .orElse("");
         val vector = new PGvector();
         vector.setValue(str);
         assertThat(vector).isEqualTo(new PGvector(update));
     }
 
+    @Test
+    void shouldPersistModelOnInsert() {
+        val single = repo.createEmbedding(new CreateEmbeddingData(
+                sourceId, generateEmbedding(), "single", EmbeddingModel.CLOUD_RU_GIGA_EMBEDDINGS_INSTRUCT_3B));
+        assertThat(single.isRight()).isTrue();
+        assertThat(findEmbedding(single.get().id()).get("model"))
+                .isEqualTo(EmbeddingModel.CLOUD_RU_GIGA_EMBEDDINGS_INSTRUCT_3B.toString());
+
+        val batch = repo.createEmbeddings(List.of(new CreateEmbeddingData(
+                sourceId, generateEmbedding(), "batch", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R)));
+        assertThat(batch.isRight()).isTrue();
+        assertThat(findEmbedding(batch.get().getFirst().id()).get("model"))
+                .isEqualTo(EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R.toString());
+    }
+
     private List<CreateEmbeddingData> createEmbeddings() {
         val embeddings = List.of(
-                new CreateEmbeddingData(sourceId, generateEmbedding(), "text1"),
-                new CreateEmbeddingData(sourceId, generateEmbedding(), "text2"),
-                new CreateEmbeddingData(sourceId, generateEmbedding(), "text3")
-        );
+                new CreateEmbeddingData(sourceId, generateEmbedding(), "text1", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R),
+                new CreateEmbeddingData(sourceId, generateEmbedding(), "text2", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R),
+                new CreateEmbeddingData(sourceId, generateEmbedding(), "text3", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R));
 
         repo.createEmbeddings(embeddings)
                 .peekLeft(failure -> log.error("Error creating embeddings", failure.getCause()));
@@ -140,7 +159,8 @@ class EmbeddingRepositoryIT implements DatabaseIT {
 
     @Test
     void shouldFindEmbeddingById() {
-        val result = repo.createEmbedding(new CreateEmbeddingData(sourceId, generateEmbedding(), "embedding1"))
+        val result = repo.createEmbedding(new CreateEmbeddingData(
+                        sourceId, generateEmbedding(), "embedding1", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R))
                 .flatMap(data -> repo.findById(data.id()))
                 .peekLeft(failure -> log.error("Error finding embedding", failure.getCause()));
 
@@ -152,7 +172,8 @@ class EmbeddingRepositoryIT implements DatabaseIT {
     @Test
     void shouldFindVectorsByDistance() {
         val vector = generateEmbedding();
-        val result = repo.createEmbedding(new CreateEmbeddingData(sourceId, vector, "vector search"))
+        val result = repo.createEmbedding(new CreateEmbeddingData(
+                        sourceId, vector, "vector search", EmbeddingModel.GIGA_EMBEDDINGS_GIGA_R))
                 .flatMap(data -> repo.vectorSearch(vector))
                 .peekLeft(failure -> log.error("Error searching embeddings", failure.getCause()));
 

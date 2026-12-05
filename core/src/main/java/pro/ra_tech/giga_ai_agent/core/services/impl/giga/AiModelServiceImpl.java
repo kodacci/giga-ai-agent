@@ -17,11 +17,7 @@ import pro.ra_tech.giga_ai_agent.domain.api.EmbeddingService;
 import pro.ra_tech.giga_ai_agent.domain.config.AiAgentProps;
 import pro.ra_tech.giga_ai_agent.failure.AppFailure;
 import pro.ra_tech.giga_ai_agent.integration.api.GigaChatService;
-import pro.ra_tech.giga_ai_agent.integration.config.giga.GigaChatProps;
 import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelType;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.EmbeddingData;
-
-import java.util.List;
 
 @Slf4j
 @Service("gigaAiModelService")
@@ -29,25 +25,16 @@ import java.util.List;
 public class AiModelServiceImpl implements AiModelService {
     private final GigaChatService gigaService;
     private final EmbeddingRepository embeddingRepo;
-    private final GigaChatProps gigaChatProps;
     private final AiAgentProps aiAgentProps;
     private final EmbeddingService gigaEmbeddingService;
+    private final EmbeddingService activeEmbeddingService;
 
     private Either<AppFailure, AskAiModelResponse> askWithEmbeddings(
-            String rqUid,
-            AiModelType model,
-            String prompt,
-            @Nullable String sessionId
-    ) {
-        return gigaService.createEmbeddings(List.of(prompt), gigaChatProps.embeddingsModel())
+            String rqUid, AiModelType model, String prompt, @Nullable String sessionId) {
+        return activeEmbeddingService
+                .getEmbedding(prompt)
                 .peek(res -> log.info("Created embedding for prompt: {}", res))
-                .flatMap(res -> embeddingRepo.vectorSearch(
-                        res.data()
-                                .stream()
-                                .findAny()
-                                .map(EmbeddingData::embedding)
-                                .orElse(List.of())
-                ))
+                .flatMap(res -> embeddingRepo.vectorSearch(res.vector()))
                 .peek(embeddings -> log.info("Found embeddings {} in db for prompt {}", embeddings, prompt))
                 .flatMap(embeddings -> gigaService.askModel(
                         rqUid,
@@ -57,8 +44,7 @@ public class AiModelServiceImpl implements AiModelService {
                         sessionId,
                         embeddings.stream()
                                 .map(EmbeddingPersistentData::textData)
-                                .toList()
-                ))
+                                .toList()))
                 .map(AskAiModelResponse::of);
     }
 
@@ -69,21 +55,20 @@ public class AiModelServiceImpl implements AiModelService {
 
     @Override
     public Either<AppFailure, AskAiModelResponse> askModel(
-            String rqUid,
-            @Nullable String sessionId,
-            AskAiModelRequest data
-    ) {
+            String rqUid, @Nullable String sessionId, AskAiModelRequest data) {
         if (Boolean.TRUE.equals(data.useEmbeddings())) {
             return askWithEmbeddings(rqUid, data.model(), data.prompt(), sessionId);
         }
 
-        return gigaService.askModel(rqUid, data.model(), "", data.prompt(), sessionId, data.context())
+        return gigaService
+                .askModel(rqUid, data.model(), "", data.prompt(), sessionId, data.context())
                 .map(AskAiModelResponse::of);
     }
 
     @Override
     public Either<AppFailure, CreateEmbeddingResponse> createEmbedding(CreateEmbeddingRequest request) {
-        return gigaEmbeddingService.getEmbedding(request.text())
+        return gigaEmbeddingService
+                .getEmbedding(request.text())
                 .map(res -> new CreateEmbeddingResponse(res.vector(), res.tokensUsage()));
     }
 }
