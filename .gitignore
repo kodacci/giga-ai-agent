@@ -16,6 +16,10 @@ target/
 ### Local spring configs ###
 application-local.yaml
 
+### AI agent local settings ###
+AGENTS.local.md
+.qwen/settings.local.json
+
 ### Application Logs ###
 logs/*
 core/logs/*

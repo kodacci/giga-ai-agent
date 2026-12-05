@@ -1,32 +1,24 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+rules:
+  tasks:
+    - Every task must have business logic tests
+    - Overall code coverage must be >=90%
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+context: |
+  Use monads with Vavr library
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Run linter before making task complete
+      - Run production mode build before task complete
+      - Overall code coverage must be >=90%
+      - Prefer integrational tests for primary happy path and major errors
+      - Build and run integrational tests with testcontainers using docker
+      - Jenkins CI/CD should succeed before task complete
+
+  archive:
+    guidance:
+      - Check build and deploy (CI/CD) for PR to main with changes succeeded
+      - Checkout main, fetch and pull changes from git after archiving
