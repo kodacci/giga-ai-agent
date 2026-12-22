@@ -67,6 +67,10 @@ pipeline {
         string(name: 'core_db_migrate_image', description: 'Core db migrations image')
     }
 
+    environment {
+        VENV = "${WORKSPACE}/.venv"
+    }
+
     stages {
         stage('Determine git scope') {
             steps {
@@ -138,6 +142,19 @@ pipeline {
             }
         }
 
+        stage('Setup python venv') {
+            steps {
+                script {
+                    withPythonEnv('Python-3') {
+                        sh '''
+                            venv "$VENV"
+                            "$VENV/bin/python" -m pip install --upgrade pip
+                        '''
+                    }
+                }
+            }
+        }
+
         stage('Deploy to k8s') {
             steps {
                 script {
@@ -172,7 +189,7 @@ pipeline {
                     def coreImageTag = params.core_app_image ? params.core_app_image : generateImageTag('giga-ai-agent-core')
                     def dbMigrateImageTag = params.core_db_migrate_image ? params.core_db_migrate_image : generateImageTag('core-db-migrate')
 
-                    withPythonEnv('Python-3') {
+                    withEnv(["PATH+VENV=${VENV}/bin"]) {
                         sh 'pip install -U jinja2-cli pyyaml'
 
                         sh 'jinja2 --help'
