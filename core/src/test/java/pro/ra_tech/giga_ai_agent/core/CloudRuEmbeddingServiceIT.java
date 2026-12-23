@@ -5,6 +5,7 @@ import static org.mockserver.model.HttpRequest.request;
 import static org.mockserver.model.HttpResponse.response;
 
 import com.pgvector.PGvector;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -75,6 +76,9 @@ class CloudRuEmbeddingServiceIT extends AbstractApiIT {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private MeterRegistry meterRegistry;
+
     @BeforeEach
     void beforeEach() {
         jdbc.sql("DELETE FROM embeddings").update();
@@ -83,6 +87,14 @@ class CloudRuEmbeddingServiceIT extends AbstractApiIT {
     private static HttpRequest embeddingsRequest(List<String> input) {
         val inputJson = input.stream().map(s -> "\"" + s + "\"").collect(Collectors.joining(","));
         val body = "{\"model\":\"" + MODEL + "\",\"input\":[" + inputJson + "]}";
+        return embeddingsRequestWithBody(body);
+    }
+
+    private static HttpRequest embeddingsRequest(String input) {
+        return embeddingsRequestWithBody("{\"model\":\"" + MODEL + "\",\"input\":\"" + input + "\"}");
+    }
+
+    private static HttpRequest embeddingsRequestWithBody(String body) {
         return request()
                 .withMethod("POST")
                 .withPath("/embeddings")
@@ -154,7 +166,7 @@ class CloudRuEmbeddingServiceIT extends AbstractApiIT {
                 .get()
                 .id();
         mockServerClient
-                .when(embeddingsRequest(List.of("text")))
+                .when(embeddingsRequest("text"))
                 .respond(response().withStatusCode(200).withBody(embeddingsResponse(1)));
 
         val result = cloudRuEmbeddingService.createEmbedding("text", sourceId);
@@ -174,12 +186,29 @@ class CloudRuEmbeddingServiceIT extends AbstractApiIT {
                 .get()
                 .id();
         mockServerClient
-                .when(embeddingsRequest(List.of("boom")))
+                .when(embeddingsRequest("boom"))
                 .respond(response().withStatusCode(400).withBody("{\"error\":\"bad request\"}"));
+
+        val errorCounter = meterRegistry
+                .find("integration.status.4xx")
+                .tag("integration.service", "cloud-ru")
+                .tag("integration.method", "get-embedding")
+                .counter();
+        val callTimer = meterRegistry
+                .find("integration.call")
+                .tag("integration.service", "cloud-ru")
+                .tag("integration.method", "get-embedding")
+                .timer();
+        assertThat(errorCounter).isNotNull();
+        assertThat(callTimer).isNotNull();
+        val errorsBefore = errorCounter.count();
+        val callsBefore = callTimer.count();
 
         val result = cloudRuEmbeddingService.createEmbedding("boom", sourceId);
 
         assertThat(result.isLeft()).isTrue();
         assertThat(storedModels()).isEmpty();
+        assertThat(errorCounter.count()).isEqualTo(errorsBefore + 1);
+        assertThat(callTimer.count()).isEqualTo(callsBefore + 1);
     }
 }

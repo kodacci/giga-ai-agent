@@ -1,6 +1,5 @@
 package pro.ra_tech.giga_ai_agent.domain.config;
 
-import com.openai.client.OpenAIClient;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
@@ -181,14 +180,14 @@ public class DomainConfig {
             TagRepository tagRepo,
             SourceRepository sourceRepo,
             EmbeddingRepository embeddingRepo,
-            OpenAIClient client,
+            CloudRuService cloudRuService,
             CloudRuProps props) {
         return new CloudRuEmbeddingService(
                 trx,
                 tagRepo,
                 sourceRepo,
                 embeddingRepo,
-                client,
+                cloudRuService,
                 props.embeddingModel(),
                 props.embeddingInputsMaxCount());
     }
@@ -225,9 +224,9 @@ public class DomainConfig {
             EmbeddingsRecalculationTaskRepository taskRepo,
             EmbeddingRepository embeddingRepo,
             KafkaService kafkaService,
-            OpenAIClient cloudRuClient,
+            CloudRuService cloudRuService,
             CloudRuProps cloudRuProps) {
         return new CloudRuEmbeddingsRecalculationService(
-                taskRepo, embeddingRepo, kafkaService, cloudRuClient, cloudRuProps);
+                taskRepo, embeddingRepo, kafkaService, cloudRuService, cloudRuProps);
     }
 }

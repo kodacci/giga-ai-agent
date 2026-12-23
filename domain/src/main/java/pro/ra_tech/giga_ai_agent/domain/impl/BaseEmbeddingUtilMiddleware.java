@@ -1,10 +1,8 @@
 package pro.ra_tech.giga_ai_agent.domain.impl;
 
-import com.openai.models.embeddings.CreateEmbeddingResponse;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.CreateEmbeddingsResponse;
-
-import java.util.List;
 
 @Slf4j
 public abstract class BaseEmbeddingUtilMiddleware {
@@ -12,8 +10,9 @@ public abstract class BaseEmbeddingUtilMiddleware {
         log.info(
                 "Got {} embeddings with overall cost {}",
                 res.data().size(),
-                res.data().stream().mapToInt(data -> data.usage().promptTokens()).sum()
-        );
+                res.data().stream()
+                        .mapToInt(data -> data.usage().promptTokens())
+                        .sum());
     }
 
     protected List<Double> toVector(CreateEmbeddingsResponse res) {
@@ -22,13 +21,5 @@ public abstract class BaseEmbeddingUtilMiddleware {
         }
 
         return res.data().getFirst().embedding();
-    }
-
-    protected List<Double> toVector(CreateEmbeddingResponse res) {
-        return res.data()
-                .stream()
-                .findFirst()
-                .map(embedding -> embedding.embedding().stream().map(Float::doubleValue).toList())
-                .orElse(List.of());
     }
 }

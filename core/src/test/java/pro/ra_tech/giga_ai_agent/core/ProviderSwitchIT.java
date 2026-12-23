@@ -113,7 +113,7 @@ class ProviderSwitchIT extends AbstractApiIT {
                         .withMethod("POST")
                         .withPath("/embeddings")
                         .withHeader(Header.header("Authorization", "Bearer test-key"))
-                        .withBody(JsonBody.json("{\"model\":\"" + MODEL + "\",\"input\":[\"text\"]}")))
+                        .withBody(JsonBody.json("{\"model\":\"" + MODEL + "\",\"input\":\"text\"}")))
                 .respond(response().withStatusCode(200).withBody(body));
 
         val result = activeEmbeddingService.createEmbedding("text", sourceId);
