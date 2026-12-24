@@ -14,6 +14,8 @@ spring:
       minimum-idle: 1
 
 app:
+  embeddings:
+    provider: giga
   ai-agent:
     prompt-base: "Ты должен максимально развернуто ответить на вопрос пользователя с использованием предоставленных данных.\\nОтвечай как эксперт в предметной области запроса.\\nЕсли не знаешь ответ, ничего не выдумывай.\\nВот необходимые данные - контекст для ответа:"
   giga-chat:
@@ -69,3 +71,8 @@ app:
     chunk-processing-topic: giga-ai-agent-recalculation-queue
     embeddings-recalculation-topic: giga-ai-agent-embeddings-recalculation-queue
     consumer-thread-pool-size: 1
+  cloud-ru:
+    model-api-base-url: http://localhost:${mockServerPort:10035}
+    model-api-key: test-key
+    embedding-model: GIGA_EMBEDDINGS_INSTRUCT_3B
+    embedding-inputs-max-count: 3

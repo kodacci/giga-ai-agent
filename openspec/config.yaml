@@ -1,0 +1,24 @@
+schema: spec-driven
+
+rules:
+  tasks:
+    - Every task must have business logic tests
+    - Overall code coverage must be >=90%
+
+context: |
+  Use monads with Vavr library
+
+operations:
+  apply:
+    guidance:
+      - Run linter before making task complete
+      - Run production mode build before task complete
+      - Overall code coverage must be >=90%
+      - Prefer integrational tests for primary happy path and major errors
+      - Build and run integrational tests with testcontainers using docker
+      - Jenkins CI/CD should succeed before task complete
+
+  archive:
+    guidance:
+      - Check build and deploy (CI/CD) for PR to main with changes succeeded
+      - Checkout main, fetch and pull changes from git after archiving

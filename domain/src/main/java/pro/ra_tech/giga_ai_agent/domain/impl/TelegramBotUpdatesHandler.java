@@ -1,24 +1,7 @@
 package pro.ra_tech.giga_ai_agent.domain.impl;
 
-import lombok.Data;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import lombok.val;
-import pro.ra_tech.giga_ai_agent.database.repos.api.EmbeddingRepository;
-import pro.ra_tech.giga_ai_agent.database.repos.api.SourceRepository;
-import pro.ra_tech.giga_ai_agent.database.repos.model.EmbeddingPersistentData;
-import pro.ra_tech.giga_ai_agent.integration.api.GigaChatService;
-import pro.ra_tech.giga_ai_agent.integration.api.TelegramBotService;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelAnswerResponse;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelType;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelUsage;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.EmbeddingData;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.EmbeddingModel;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.GetBalanceResponse;
-import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.BotUpdate;
-import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.MessageParseMode;
-import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.TelegramMessage;
-import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.TelegramUser;
+import static pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.MessageEntityType.MENTION;
+import static pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.TelegramChatType.PRIVATE;
 
 import java.text.DecimalFormat;
 import java.util.List;
@@ -26,9 +9,25 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.stream.Collectors;
-
-import static pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.MessageEntityType.MENTION;
-import static pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.TelegramChatType.PRIVATE;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import lombok.val;
+import pro.ra_tech.giga_ai_agent.database.repos.api.EmbeddingRepository;
+import pro.ra_tech.giga_ai_agent.database.repos.api.SourceRepository;
+import pro.ra_tech.giga_ai_agent.database.repos.model.EmbeddingPersistentData;
+import pro.ra_tech.giga_ai_agent.domain.api.EmbeddingService;
+import pro.ra_tech.giga_ai_agent.integration.api.GigaChatService;
+import pro.ra_tech.giga_ai_agent.integration.api.TelegramBotService;
+import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelAnswerResponse;
+import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelType;
+import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelUsage;
+import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.GetBalanceResponse;
+import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.GigaEmbeddingModel;
+import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.BotUpdate;
+import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.MessageParseMode;
+import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.TelegramMessage;
+import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.TelegramUser;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -44,7 +43,7 @@ public class TelegramBotUpdatesHandler implements Runnable {
     private final GigaChatService gigaService;
     private final AiModelType aiModelType;
     private final EmbeddingRepository embeddingRepo;
-    private final EmbeddingModel embeddingModel;
+    private final EmbeddingService activeEmbeddingService;
     private final SourceRepository sourceRepo;
     private final String promptBase;
 
@@ -71,10 +70,9 @@ public class TelegramBotUpdatesHandler implements Runnable {
     private AiModelUsage sendAnswerParts(AiModelAnswerResponse res, long chatId, int replyTo) {
         res.choices().stream()
                 .filter(choice -> choice.message() != null)
-                .forEach(
-                        choice -> botService.sendMessage(chatId, choice.message().content(), replyTo, MessageParseMode.MARKDOWN)
-                                .peekLeft(failure -> log.error("Error sending reply: {}", failure.getMessage()))
-                );
+                .forEach(choice -> botService
+                        .sendMessage(chatId, choice.message().content(), replyTo, MessageParseMode.MARKDOWN)
+                        .peekLeft(failure -> log.error("Error sending reply: {}", failure.getMessage())));
 
         return res.usage();
     }
@@ -82,26 +80,17 @@ public class TelegramBotUpdatesHandler implements Runnable {
     private String toUsageMessage(AiModelUsage usage) {
         return String.format(
                 "*Потрачено*: %nВходящее сообщение - %d%nНа генерацию моделью - %d%nНа кэш - %d%n%n*Итого* - %d токенов",
-                usage.promptTokens(),
-                usage.completionTokens(),
-                usage.precachedPromptTokens(),
-                usage.totalTokens()
-        );
+                usage.promptTokens(), usage.completionTokens(), usage.precachedPromptTokens(), usage.totalTokens());
     }
 
     private String toBalanceMessage(GetBalanceResponse res) {
         log.info("Got AI model balance: {}", res);
 
         return res.balance().stream()
-                .filter(balance ->
-                        balance.usage().equals(aiModelType.getBalanceName()) ||
-                                balance.usage().equals(EmbeddingModel.EMBEDDINGS.getBalanceName())
-                )
+                .filter(balance -> balance.usage().equals(aiModelType.getBalanceName())
+                        || balance.usage().equals(GigaEmbeddingModel.EMBEDDINGS.getBalanceName()))
                 .map(balance -> String.format(
-                        "*Баланс модели %s:* %s токенов",
-                        balance.usage(),
-                        balanceFormatter.format(balance.value())
-                ))
+                        "*Баланс модели %s:* %s токенов", balance.usage(), balanceFormatter.format(balance.value())))
                 .collect(Collectors.joining("\n---------\n"));
     }
 
@@ -110,7 +99,10 @@ public class TelegramBotUpdatesHandler implements Runnable {
             return;
         }
 
-        sourceRepo.getNames(embeddings.stream().map(EmbeddingPersistentData::sourceId).toList())
+        sourceRepo
+                .getNames(embeddings.stream()
+                        .map(EmbeddingPersistentData::sourceId)
+                        .toList())
                 .peek(ctx::setUsedSources);
     }
 
@@ -121,18 +113,15 @@ public class TelegramBotUpdatesHandler implements Runnable {
         val replyTo = message.messageId();
         log.info("Asking AI model rq: {}, session: {}, with: {}", id, user, prompt);
 
-        botService.sendMessage(chatId, "Ассистент-библиотекарь задумался \uD83E\uDD14", replyTo, MessageParseMode.MARKDOWN)
+        botService
+                .sendMessage(
+                        chatId, "Ассистент-библиотекарь задумался \uD83E\uDD14", replyTo, MessageParseMode.MARKDOWN)
                 .peekLeft(failure -> log.error("Error sending informing message: {}", failure.getMessage()));
 
-        gigaService.createEmbeddings(List.of(prompt), embeddingModel)
+        activeEmbeddingService
+                .getEmbedding(prompt)
                 .peek(res -> log.info("Created embedding for prompt: {}", res))
-                .flatMap(res -> embeddingRepo.vectorSearch(
-                        res.data()
-                                .stream()
-                                .findAny()
-                                .map(EmbeddingData::embedding)
-                                .orElse(List.of())
-                ))
+                .flatMap(res -> embeddingRepo.vectorSearch(res.vector()))
                 .peek(embeddings -> log.info("Found embeddings {} in db for prompt {}", embeddings, prompt))
                 .peek(embeddings -> attachSources(embeddings, ctx))
                 .flatMap(embeddings -> gigaService.askModel(
@@ -143,34 +132,36 @@ public class TelegramBotUpdatesHandler implements Runnable {
                         user,
                         embeddings.stream()
                                 .map(EmbeddingPersistentData::textData)
-                                .toList()
-                ))
+                                .toList()))
                 .map(res -> sendAnswerParts(res, chatId, replyTo))
                 .peek(usage -> {
                     if (!ctx.getUsedSources().isEmpty()) {
                         botService.sendMessage(
                                 chatId,
-                                "*Использовались источники*:\n\uD83D\uDCDA" + String.join(", \n\uD83D\uDCDA", ctx.getUsedSources()),
+                                "*Использовались источники*:\n\uD83D\uDCDA"
+                                        + String.join(", \n\uD83D\uDCDA", ctx.getUsedSources()),
                                 null,
-                                MessageParseMode.MARKDOWN
-                        );
+                                MessageParseMode.MARKDOWN);
                     }
                 })
-                .flatMap(usage -> botService.sendMessage(chatId, toUsageMessage(usage), null, MessageParseMode.MARKDOWN))
+                .flatMap(
+                        usage -> botService.sendMessage(chatId, toUsageMessage(usage), null, MessageParseMode.MARKDOWN))
                 .flatMap(sent -> gigaService.getBalance(null))
                 .map(this::toBalanceMessage)
-                .map(text -> text.isBlank() ? null : botService.sendMessage(chatId, text, null, MessageParseMode.MARKDOWN))
+                .map(text ->
+                        text.isBlank() ? null : botService.sendMessage(chatId, text, null, MessageParseMode.MARKDOWN))
                 .peekLeft(failure -> log.error("Error while asking model and sending answer", failure.getCause()));
     }
 
     private String getBotName() {
-        val name = botService.getMe().fold(
-                failure -> {
-                    log.error("Error getting bot info: {}", failure.getMessage());
-                    return "";
-                },
-                user -> Optional.ofNullable(user.userName()).orElse("")
-        );
+        val name = botService
+                .getMe()
+                .fold(
+                        failure -> {
+                            log.error("Error getting bot info: {}", failure.getMessage());
+                            return "";
+                        },
+                        user -> Optional.ofNullable(user.userName()).orElse(""));
 
         log.info("Received bot name: {}", name);
 
@@ -183,7 +174,8 @@ public class TelegramBotUpdatesHandler implements Runnable {
             return;
         }
 
-        val user = Optional.ofNullable(update.user()).map(TelegramUser::userName).orElse(null);
+        val user =
+                Optional.ofNullable(update.user()).map(TelegramUser::userName).orElse(null);
         if (message.chat().type() == PRIVATE) {
             sendResponse(message, message.text(), user);
             return;
@@ -192,7 +184,7 @@ public class TelegramBotUpdatesHandler implements Runnable {
         }
 
         val prompt = findPrompt(message, name);
-        if(!prompt.isEmpty()) {
+        if (!prompt.isEmpty()) {
             sendResponse(message, prompt, user);
         } else {
             log.info("Prompt after name {} is empty, skipping", name);
@@ -205,16 +197,18 @@ public class TelegramBotUpdatesHandler implements Runnable {
 
         var name = getBotName();
 
-        for (;;) {
+        for (; ; ) {
             try {
                 val update = botUpdatesQueue.take();
-                log.info("Got message from {}: {}",
+                log.info(
+                        "Got message from {}: {}",
                         Optional.ofNullable(update.message())
                                 .map(TelegramMessage::from)
                                 .map(user -> String.format("%s (%s)", user.userName(), (user.firstName())))
                                 .orElse("unknown"),
-                        Optional.ofNullable(update.message()).map(TelegramMessage::text).orElse("")
-                );
+                        Optional.ofNullable(update.message())
+                                .map(TelegramMessage::text)
+                                .orElse(""));
 
                 if (name.isEmpty()) {
                     name = getBotName();

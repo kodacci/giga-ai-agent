@@ -2,7 +2,13 @@ package pro.ra_tech.giga_ai_agent.domain.config;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.IntStream;
 import lombok.val;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -19,20 +25,15 @@ import pro.ra_tech.giga_ai_agent.domain.api.*;
 import pro.ra_tech.giga_ai_agent.domain.impl.*;
 import pro.ra_tech.giga_ai_agent.domain.impl.BalanceGaugeService;
 import pro.ra_tech.giga_ai_agent.integration.api.*;
+import pro.ra_tech.giga_ai_agent.integration.config.cloud_ru.CloudRuProps;
 import pro.ra_tech.giga_ai_agent.integration.config.giga.GigaChatProps;
 import pro.ra_tech.giga_ai_agent.integration.config.hfs.HfsProps;
 import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.AiModelType;
-import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.EmbeddingModel;
+import pro.ra_tech.giga_ai_agent.integration.rest.giga.model.GigaEmbeddingModel;
 import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.BotUpdate;
 
-import java.util.Map;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingDeque;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.IntStream;
-
 @Configuration
-@EnableConfigurationProperties({TelegramBotProps.class, AiAgentProps.class})
+@EnableConfigurationProperties({TelegramBotProps.class, AiAgentProps.class, EmbeddingsProps.class})
 @ComponentScan("pro.ra_tech.giga_ai_agent.domain.impl")
 @EnableScheduling
 public class DomainConfig {
@@ -71,10 +72,9 @@ public class DomainConfig {
             TelegramBotService botService,
             GigaChatService gigaChatService,
             EmbeddingRepository embeddingRepository,
-            GigaChatProps gigaChatProps,
+            @Qualifier("activeEmbeddingService") EmbeddingService activeEmbeddingService,
             SourceRepository sourceRepo,
-            AiAgentProps aiAgentProps
-    ) {
+            AiAgentProps aiAgentProps) {
         val executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(props.updatesHandlersCount());
         executor.setMaxPoolSize(props.updatesHandlersCount());
@@ -88,32 +88,29 @@ public class DomainConfig {
                         gigaChatService,
                         props.aiModelType(),
                         embeddingRepository,
-                        gigaChatProps.embeddingsModel(),
+                        activeEmbeddingService,
                         sourceRepo,
-                        aiAgentProps.promptBase()
-                )));
+                        aiAgentProps.promptBase())));
 
         return executor;
     }
 
-    @Bean
+    @Bean("gigaEmbeddingService")
     public EmbeddingService embeddingService(
             GigaChatProps gigaProps,
             Transactional trx,
             TagRepository tagRepo,
             SourceRepository sourceRepo,
             EmbeddingRepository embeddingRepo,
-            GigaChatService chatService
-    ) {
-        return new EmbeddingServiceImpl(
+            GigaChatService chatService) {
+        return new GigaEmbeddingService(
                 trx,
                 tagRepo,
                 sourceRepo,
                 embeddingRepo,
                 chatService,
                 gigaProps.embeddingsInputsMaxCount(),
-                gigaProps.embeddingsModel()
-        );
+                gigaProps.embeddingsModel());
     }
 
     private AtomicLong buildBalanceGauge(MeterRegistry registry, String model, AtomicLong value) {
@@ -128,11 +125,16 @@ public class DomainConfig {
     @Bean
     public BalanceGaugeService balanceGaugeService(MeterRegistry registry, GigaChatService gigaChatService) {
         val aiModelsBalances = Map.of(
-                AiModelType.GIGA_CHAT.getBalanceName(), buildBalanceGauge(registry, AiModelType.GIGA_CHAT.toString(), new AtomicLong(0)),
-                AiModelType.GIGA_CHAT_PRO.getBalanceName(), buildBalanceGauge(registry, AiModelType.GIGA_CHAT_PRO.toString(), new AtomicLong(0)),
-                AiModelType.GIGA_CHAT_MAX.getBalanceName(), buildBalanceGauge(registry, AiModelType.GIGA_CHAT_MAX.toString(), new AtomicLong(0)),
-                EmbeddingModel.EMBEDDINGS.getBalanceName(), buildBalanceGauge(registry, EmbeddingModel.EMBEDDINGS.toString(), new AtomicLong(0))
-        );
+                AiModelType.GIGA_CHAT.getBalanceName(),
+                        buildBalanceGauge(registry, AiModelType.GIGA_CHAT.toString(), new AtomicLong(0)),
+                AiModelType.GIGA_CHAT_PRO.getBalanceName(),
+                        buildBalanceGauge(registry, AiModelType.GIGA_CHAT_PRO.toString(), new AtomicLong(0)),
+                AiModelType.GIGA_CHAT_MAX.getBalanceName(),
+                        buildBalanceGauge(registry, AiModelType.GIGA_CHAT_MAX.toString(), new AtomicLong(0)),
+                AiModelType.GIGA_CHAT_ULTRA.getBalanceName(),
+                        buildBalanceGauge(registry, AiModelType.GIGA_CHAT_ULTRA.toString(), new AtomicLong(0)),
+                GigaEmbeddingModel.EMBEDDINGS.getBalanceName(),
+                        buildBalanceGauge(registry, GigaEmbeddingModel.EMBEDDINGS.toString(), new AtomicLong(0)));
 
         return new BalanceGaugeService(gigaChatService, aiModelsBalances);
     }
@@ -155,8 +157,7 @@ public class DomainConfig {
             TxtService txtService,
             KafkaService kafkaService,
             DocProcessingTaskRepository taskRepo,
-            EmbeddingService embeddingService
-    ) {
+            @Qualifier("activeEmbeddingService") EmbeddingService activeEmbeddingService) {
         return new KafkaDocProcessingTaskHandlerImpl(
                 hfsProps.baseFolder(),
                 hfsService,
@@ -164,15 +165,68 @@ public class DomainConfig {
                 txtService,
                 kafkaService,
                 taskRepo,
-                embeddingService
-        );
+                activeEmbeddingService);
     }
 
     @Bean
     public KafkaRecalculationTaskHandler recalculationTaskHandler(
-            EmbeddingsRecalculationTaskRepository taskRepo,
-            EmbeddingsRecalculationService recalculationService
-    ) {
+            EmbeddingsRecalculationTaskRepository taskRepo, EmbeddingsRecalculationService recalculationService) {
         return new KafkaRecalculationTaskHandlerImpl(taskRepo, recalculationService);
+    }
+
+    @Bean("cloudRuEmbeddingService")
+    public EmbeddingService cloudRuEmbeddingService(
+            Transactional trx,
+            TagRepository tagRepo,
+            SourceRepository sourceRepo,
+            EmbeddingRepository embeddingRepo,
+            CloudRuService cloudRuService,
+            CloudRuProps props) {
+        return new CloudRuEmbeddingService(
+                trx,
+                tagRepo,
+                sourceRepo,
+                embeddingRepo,
+                cloudRuService,
+                props.embeddingModel(),
+                props.embeddingInputsMaxCount());
+    }
+
+    @Bean("activeEmbeddingService")
+    @ConditionalOnProperty(name = "app.embeddings.provider", havingValue = "giga", matchIfMissing = true)
+    public EmbeddingService activeGigaEmbeddingService(
+            @Qualifier("gigaEmbeddingService") EmbeddingService gigaEmbeddingService) {
+        return gigaEmbeddingService;
+    }
+
+    @Bean("activeEmbeddingService")
+    @ConditionalOnProperty(name = "app.embeddings.provider", havingValue = "cloud-ru")
+    public EmbeddingService activeCloudRuEmbeddingService(
+            @Qualifier("cloudRuEmbeddingService") EmbeddingService cloudRuEmbeddingService) {
+        return cloudRuEmbeddingService;
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.embeddings.provider", havingValue = "giga", matchIfMissing = true)
+    public EmbeddingsRecalculationService gigaEmbeddingsRecalculationService(
+            EmbeddingsRecalculationTaskRepository taskRepo,
+            EmbeddingRepository embeddingRepo,
+            KafkaService kafkaService,
+            GigaChatService gigaChatService,
+            GigaChatProps gigaChatProps) {
+        return new GigaEmbeddingRecalculationService(
+                taskRepo, embeddingRepo, kafkaService, gigaChatService, gigaChatProps);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.embeddings.provider", havingValue = "cloud-ru")
+    public EmbeddingsRecalculationService cloudRuEmbeddingsRecalculationService(
+            EmbeddingsRecalculationTaskRepository taskRepo,
+            EmbeddingRepository embeddingRepo,
+            KafkaService kafkaService,
+            CloudRuService cloudRuService,
+            CloudRuProps cloudRuProps) {
+        return new CloudRuEmbeddingsRecalculationService(
+                taskRepo, embeddingRepo, kafkaService, cloudRuService, cloudRuProps);
     }
 }

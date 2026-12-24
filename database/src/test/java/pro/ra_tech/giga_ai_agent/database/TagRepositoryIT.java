@@ -1,5 +1,8 @@
 package pro.ra_tech.giga_ai_agent.database;
 
+import static org.assertj.core.api.AssertionsForInterfaceTypes.assertThat;
+
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.junit.jupiter.api.AfterEach;
@@ -15,16 +18,11 @@ import org.testcontainers.utility.DockerImageName;
 import pro.ra_tech.giga_ai_agent.database.repos.api.TagRepository;
 import pro.ra_tech.giga_ai_agent.database.repos.impl.Transactional;
 
-import java.util.List;
-
-import static org.assertj.core.api.AssertionsForInterfaceTypes.assertThat;
-
 @Slf4j
 class TagRepositoryIT implements DatabaseIT {
     @Container
     private static final PostgreSQLContainer pgContainer = new PostgreSQLContainer(
-            DockerImageName.parse(Constants.PG_VECTOR_DOCKER_IMAGE_NAME)
-    )
+                    DockerImageName.parse(Constants.PG_VECTOR_DOCKER_IMAGE_NAME))
             .withDatabaseName("giga_ai_agent")
             .withUsername("test")
             .withPassword("test")
@@ -42,8 +40,10 @@ class TagRepositoryIT implements DatabaseIT {
 
     @Autowired
     private TagRepository repo;
+
     @Autowired
     private JdbcClient jdbc;
+
     @Autowired
     private Transactional trx;
 
@@ -76,6 +76,14 @@ class TagRepositoryIT implements DatabaseIT {
         val tags = result.get();
         assertThat(tags.size()).isEqualTo(1);
         assertThat(tags.getFirst().name()).isEqualTo("tag1");
+    }
+
+    @Test
+    void shouldReturnEmptyForEmptyNames() {
+        val result = repo.findByNames(List.of());
+
+        assertThat(result.isRight()).isTrue();
+        assertThat(result.get()).isEmpty();
     }
 
     @Test

@@ -13,6 +13,8 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
 
 app:
+  embeddings:
+    provider: ${EMBEDDINGS_PROVIDER:giga}
   ai-agent:
     prompt-base: ${AI_AGENT_PROMPT_BASE}
   giga-chat:
@@ -68,3 +70,8 @@ app:
     chunk-processing-topic: ${KAFKA_CHUNK_PROCESSING_TOPIC}
     embeddings-recalculation-topic: ${KAFKA_EMBEDDINGS_RECALCULATION_TOPIC}
     consumer-thread-pool-size: ${KAFKA_CONSUMER_THREAD_POOL_SIZE}
+  cloud-ru:
+    model-api-base-url: ${CLOUD_RU_MODEL_API_BASE_URL}
+    model-api-key: ${CLOUD_RU_MODEL_API_KEY}
+    embedding-model: ${CLOUD_RU_EMBEDDING_MODEL}
+    embedding-inputs-max-count: ${CLOUD_RU_EMBEDDING_INPUTS_MAX_COUNT:32}

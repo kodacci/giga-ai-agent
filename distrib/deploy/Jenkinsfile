@@ -67,6 +67,10 @@ pipeline {
         string(name: 'core_db_migrate_image', description: 'Core db migrations image')
     }
 
+    environment {
+        VENV = "${WORKSPACE}/.venv"
+    }
+
     stages {
         stage('Determine git scope') {
             steps {
@@ -138,6 +142,19 @@ pipeline {
             }
         }
 
+        stage('Setup python venv') {
+            steps {
+                script {
+                    withPythonEnv('Python-3') {
+                        sh '''
+                            python3 -m venv "$VENV"
+                            "$VENV/bin/python" -m pip install --upgrade pip
+                        '''
+                    }
+                }
+            }
+        }
+
         stage('Deploy to k8s') {
             steps {
                 script {
@@ -157,6 +174,7 @@ pipeline {
                     def yandexApiHost = YANDEX_GPT_API_HOST
                     def hfsHost = HFS_HOST
                     def elasticsearchHost = ELASTICSEARCH_HOST
+                    def cloudRuHost = CLOUD_RU_HOST
 
                     def vaultApply = ""
                     def gigaAuthApply = ""
@@ -166,11 +184,12 @@ pipeline {
                     def yandexApiApply = ""
                     def hfsApply = ""
                     def elasticsearchApply = ""
+                    def cloudRuApply = ""
 
                     def coreImageTag = params.core_app_image ? params.core_app_image : generateImageTag('giga-ai-agent-core')
                     def dbMigrateImageTag = params.core_db_migrate_image ? params.core_db_migrate_image : generateImageTag('core-db-migrate')
 
-                    withPythonEnv('Python-3') {
+                    withEnv(["PATH+VENV=${VENV}/bin"]) {
                         sh 'pip install -U jinja2-cli pyyaml'
 
                         sh 'jinja2 --help'
@@ -226,6 +245,9 @@ pipeline {
                         // ELASTICSEARCH
                         elasticsearchApply = generateExtHttp('elasticsearch', elasticsearchHost, 443, varsPath, true)
 
+                        // Cloud.ru
+                        cloudRuApply = generateExtHttp('cloud-ru', cloudRuHost, 443, varsPath, false)
+
                         // Kafka
                         def kafkaHost = 'kafka-1.ra-tech.pro'
                         def kafkaAddress = resolveAddress(kafkaHost)
@@ -274,6 +296,7 @@ pipeline {
                                 yandexApiApply +
                                 hfsApply +
                                 elasticsearchApply +
+                                cloudRuApply +
                                 '-f distrib/kafka-1-service-entry.yaml ' +
                                 '-f distrib/kafka-1-virtual-service.yaml ' +
                                 '-f distrib/kafka-1-destination-rule.yaml ' +

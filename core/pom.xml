@@ -10,7 +10,6 @@
     </parent>
 
     <artifactId>giga-ai-agent-core</artifactId>
-    <version>${revision}</version>
 
     <name>core</name>
     <packaging>jar</packaging>
@@ -84,6 +83,10 @@
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-annotations-jakarta</artifactId>
         </dependency>
 
         <!--    TEST    -->
