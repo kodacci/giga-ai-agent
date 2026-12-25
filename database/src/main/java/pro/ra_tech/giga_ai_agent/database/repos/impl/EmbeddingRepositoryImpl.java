@@ -35,7 +35,8 @@ public class EmbeddingRepositoryImpl implements EmbeddingRepository {
                 .param("vector_data", new PGvector(data.vectorData()))
                 .param("model", data.model(), Types.OTHER)
                 .query(Long.class)
-                .single();
+                .optional()
+                .orElseThrow();
     }
 
     @Override
