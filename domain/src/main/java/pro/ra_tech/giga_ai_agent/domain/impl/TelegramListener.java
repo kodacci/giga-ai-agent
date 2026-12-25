@@ -1,12 +1,11 @@
 package pro.ra_tech.giga_ai_agent.domain.impl;
 
+import java.util.concurrent.BlockingQueue;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import pro.ra_tech.giga_ai_agent.integration.api.TelegramBotService;
 import pro.ra_tech.giga_ai_agent.integration.rest.telegram.model.BotUpdate;
-
-import java.util.concurrent.BlockingQueue;
 
 @Component
 @RequiredArgsConstructor
@@ -21,7 +20,7 @@ public class TelegramListener implements Runnable {
     public void run() {
         log.info("Started telegram listener");
 
-        boolean[] exit = { false };
+        boolean[] exit = {false};
 
         while (!exit[0]) {
             service.getUpdates()
@@ -38,6 +37,7 @@ public class TelegramListener implements Runnable {
                         try {
                             Thread.sleep(SLEEP_MS_ON_ERROR);
                         } catch (InterruptedException _) {
+                            Thread.currentThread().interrupt();
                             exit[0] = true;
                         }
                     });

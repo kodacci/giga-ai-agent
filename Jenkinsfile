@@ -78,7 +78,7 @@ pipeline {
                     println("Building project version: " + PROJECT_VERSION)
                     def logFileName = env.BUILD_TAG + '-build.log'
                     try {
-                        withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech') {
+                        withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech', options: [artifactsPublisher(disabled: true)]) {
                             sh "./mvnw --global-settings \$GLOBAL_MVN_SETTINGS --log-file \"$logFileName\" -DskipTests clean package"
                         }
                     } finally {
@@ -96,7 +96,7 @@ pipeline {
                     println("Starting build verification")
                     def logFileName = env.BUILD_TAG + '-test.log'
                     try {
-                        withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech') {
+                        withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech', options: [artifactsPublisher(disabled: true)]) {
                             docker.withServer(DOCKER_HOST, 'jenkins-client-cert') {
                                 sh "./mvnw --global-settings \$GLOBAL_MVN_SETTINGS --log-file \"$logFileName\" verify"
                             }
@@ -162,7 +162,7 @@ pipeline {
                 script {
                     def logFileName = env.BUILD_TAG + '-deploy.log'
                     try {
-                        withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech') {
+                        withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech', options: [artifactsPublisher(disabled: true)]) {
                             sh "./mvnw --global-settings \$GLOBAL_MVN_SETTINGS --log-file \"$logFileName\" deploy -Drevision=$PROJECT_VERSION-$DEPLOY_GIT_SCOPE-SNAPSHOT -DskipTests"
                         }
                     } finally {

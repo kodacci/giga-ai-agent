@@ -92,8 +92,9 @@ class ProviderSwitchIT extends AbstractApiIT {
 
     @Test
     void shouldRouteActiveProviderAndRecalculationToCloudRu() {
-        assertThat(activeEmbeddingService).isSameAs(cloudRuEmbeddingService);
-        assertThat(activeEmbeddingService).isInstanceOf(CloudRuEmbeddingService.class);
+        assertThat(activeEmbeddingService)
+                .isSameAs(cloudRuEmbeddingService)
+                .isInstanceOf(CloudRuEmbeddingService.class);
         assertThat(recalculationService).isInstanceOf(CloudRuEmbeddingsRecalculationService.class);
         // raw V1 endpoint stays bound to Giga regardless of the switch
         assertThat(gigaEmbeddingService).isInstanceOf(GigaEmbeddingService.class);
