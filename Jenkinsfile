@@ -107,7 +107,14 @@ pipeline {
                                 id: 'giga-ai-agent-jacoco',
                                 name: 'Giga AI Agent JaCoCo Coverage',
                                 sourceCodeRetention: 'LAST_BUILD',
-                                sourceDirectories: [[path: '**/src/main/java']]
+                                sourceDirectories: [
+                                        [path: 'core/src/main/java'],
+                                        [path: 'database/src/main/java'],
+                                        [path: 'db-migrate/src/main/java'],
+                                        [path: 'domain/src/main/java'],
+                                        [path: 'failure/src/main/java'],
+                                        [path: 'integration/src/main/java']
+                                ]
                         )
                     } finally {
                         archiveArtifacts(logFileName)
@@ -126,7 +133,7 @@ pipeline {
             steps {
                 withSonarQubeEnv('Sonar RA-Tech') {
                     withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech') {
-                        sh './mvnw --global-settings \$GLOBAL_MVN_SETTINGS org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -DskipTests'
+                        sh './mvnw --global-settings \$GLOBAL_MVN_SETTINGS package org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -DskipTests'
                     }
                 }
             }

@@ -6,6 +6,7 @@ import io.vavr.control.Either;
 import io.vavr.control.Try;
 import java.sql.Types;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -28,15 +29,14 @@ public class EmbeddingRepositoryImpl implements EmbeddingRepository {
     }
 
     private long insert(CreateEmbeddingData data) {
-        return client.sql("INSERT INTO embeddings (source_id, text_data, vector_data, model) "
+        return Objects.requireNonNull(client.sql("INSERT INTO embeddings (source_id, text_data, vector_data, model) "
                         + "VALUES (:source_id, :text_data, :vector_data, :model) RETURNING id")
                 .param("source_id", data.sourceId())
                 .param("text_data", data.textData())
                 .param("vector_data", new PGvector(data.vectorData()))
                 .param("model", data.model(), Types.OTHER)
                 .query(Long.class)
-                .optional()
-                .orElseThrow();
+                .single());
     }
 
     @Override
