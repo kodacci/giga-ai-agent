@@ -133,7 +133,7 @@ pipeline {
             steps {
                 withSonarQubeEnv('Sonar RA-Tech') {
                     withMaven(globalMavenSettingsConfig: 'maven-config-ra-tech') {
-                        sh './mvnw --global-settings \$GLOBAL_MVN_SETTINGS org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -DskipTests'
+                        sh './mvnw --global-settings \$GLOBAL_MVN_SETTINGS package org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -DskipTests'
                     }
                 }
             }
